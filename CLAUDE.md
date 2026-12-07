@@ -415,6 +415,8 @@ re-alerts every tick until the real identifier field is confirmed.
   alert — see above.
 - `src/message.js` — weekly message formatting, plus the shared
   `managerName`/`managerInitials` identifier helpers
+- `src/telegram.js` — Telegram delivery with retries (injected fetch/sleep, so
+  testable offline). See **Telegram send retries** below.
 - `src/ledger.js` — CSV formatting for `ledger.csv`, pure, no I/O
 - `config.json` — league ID, endpoints, pickle history, display names, MOTM
   month ranges
@@ -557,6 +559,25 @@ A season's first waiver deadline falls 24h before GW1's deadline, while
 gameweek would make the opening waiver message of every season unsendable.
 `runDraftTasks` never reads `current_event`; it resolves its own gameweek from
 the deadline list, which is unambiguous year-round.
+
+## Telegram send retries
+
+`sendToTelegram` retries transient failures: a thrown error (timeout, reset),
+HTTP 429 and HTTP 5xx, up to 4 attempts with 2s/4s/8s backoff and a 15s
+per-request timeout. A 429's `retry_after` is honoured, capped at 30s. Any other
+4xx is **not** retried — a bad token or chat id fails identically every time,
+and retrying would only delay the loud failure this project wants. If every
+attempt fails it still throws, so the workflow's failure alert still fires.
+
+Why: on 4 Dec 2026 one `fetch failed (ETIMEDOUT)` to Telegram failed the whole
+run. The GW13 summary was built correctly, but the state commit was skipped and
+the report only went out ~7.5h later, when a later run fired. Given how late
+GitHub's scheduler fires, one blip should cost seconds, not a run.
+
+Accepted tradeoff: a request that times out *after* Telegram accepted it can be
+delivered twice (sendMessage has no idempotency key). The failure actually seen
+was a connect timeout, where nothing was sent, and a duplicate in Harry's own
+chat is cheaper than a missing report.
 
 ## Failure philosophy
 

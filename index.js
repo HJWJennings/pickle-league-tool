@@ -27,6 +27,7 @@ import {
   gameweekDeadline
 } from './src/deadlines.js';
 import { ledgerCsv } from './src/ledger.js';
+import { sendTelegramMessage } from './src/telegram.js';
 
 const args = new Set(process.argv.slice(2));
 const FORCE = args.has('--force'); // record + send even if unsettled or already reported
@@ -344,12 +345,8 @@ async function sendToTelegram(text) {
     console.log('No Telegram secrets set — message is in the run summary only.');
     return;
   }
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text })
-  });
-  if (!res.ok) throw new Error(`Telegram send failed: ${res.status} ${await res.text()}`);
+  // Retries transient failures (timeouts, 429, 5xx) — see src/telegram.js.
+  await sendTelegramMessage({ token, chatId, text });
 }
 
 /** Puts the message on the Actions run page, copy-pasteable from a phone. */
